@@ -16,7 +16,7 @@
     .mirror { transform: scaleX(-1); }
     .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
     .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
-    #final-canvas { touch-action: pan-x pan-y; cursor: grab; }
+    #final-canvas { touch-action: pan-x pan-y; cursor: grab; max-height: 520px; width: auto; height: auto; max-width: 100%; object-fit: contain; }
     #final-canvas.dragging-sticker { touch-action: none; cursor: grabbing; }
     #retake-strip { touch-action: pan-x; -webkit-overflow-scrolling: touch; }
   </style>
@@ -36,37 +36,39 @@
     </div>
   </div>
 
+  <!-- UI Mode Remote Kamera HP -->
   <div id="remote-cam-ui" class="hidden min-h-screen flex-col items-center justify-center p-4 bg-slate-950">
     <div class="w-full max-w-md flex flex-col gap-4">
-      <div class="flex justify-between items-center">
+      <div class="flex justify-between items-center gap-2">
         <div>
           <h1 class="text-lg font-bold text-white">Kamera HP Remote</h1>
           <p id="remote-status" class="text-xs text-amber-400">Menghubungkan ke layar utama...</p>
         </div>
-        <button id="remote-switch-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold border border-slate-700">Ganti Kamera</button>
+        <div class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 gap-1">
+          <button id="remote-btn-user" onclick="switchRemoteFacing('user')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white">Depan</button>
+          <button id="remote-btn-env" onclick="switchRemoteFacing('environment')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white">Belakang</button>
+        </div>
       </div>
       <div class="relative rounded-2xl overflow-hidden bg-black aspect-[3/4] border border-slate-800">
         <video id="remote-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
       </div>
+      <button onclick="reconnectRemote()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">Hubungkan Ulang</button>
       <p class="text-xs text-center text-slate-400">Biarkan layar HP tetap menyala selama sesi foto berlangsung.</p>
     </div>
   </div>
 
+  <!-- UI Utama -->
   <div id="main-app" class="flex-1 flex flex-col">
     <header class="glass sticky top-0 z-40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-500 to-indigo-600 flex items-center justify-center font-extrabold text-white shadow-lg">P</div>
         <div>
-          <h1 class="font-extrabold text-base leading-tight tracking-tight">SnapStudio Booth</h1>
+          <h1 class="font-extrabold text-base leading-tight tracking-tight">MedStudio Booth</h1>
           <p class="text-[11px] text-slate-400">Self-Hosted Web Photobooth</p>
         </div>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
-        <select id="camera-select" class="bg-slate-800/90 text-xs text-slate-100 rounded-xl px-3 py-2 border border-slate-700 outline-none focus:border-pink-500 max-w-[170px]"></select>
-        <button onclick="openRemoteQRModal()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold transition flex items-center gap-1.5">
-          <span>Hubungkan HP</span>
-        </button>
         <button onclick="toggleMirror()" id="btn-mirror" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition">
           Mirror: ON
         </button>
@@ -78,6 +80,19 @@
 
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
       <section class="lg:col-span-7 flex flex-col gap-4">
+        <!-- Tombol Mode Kamera di Atas Layar (Menggantikan Dropdown) -->
+        <div class="glass rounded-2xl p-1.5 flex items-center gap-1.5">
+          <button id="mode-btn-user" onclick="setCameraMode('user')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow">
+            Depan
+          </button>
+          <button id="mode-btn-environment" onclick="setCameraMode('environment')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-300 hover:bg-slate-800">
+            Belakang
+          </button>
+          <button id="mode-btn-remote" onclick="openRemoteQRModal()" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition text-indigo-300 hover:bg-indigo-600/20 border border-indigo-500/30">
+            Remote HP
+          </button>
+        </div>
+
         <div class="relative rounded-3xl overflow-hidden bg-black aspect-[4/3] sm:aspect-[16/10] border border-slate-800 shadow-2xl flex items-center justify-center">
           <video id="preview-video" autoplay playsinline muted class="w-full h-full object-cover mirror"></video>
 
@@ -89,7 +104,7 @@
             Foto 1 / 4
           </div>
           <div id="camera-badge" class="absolute top-4 right-4 px-3 py-1 rounded-full bg-black/60 backdrop-blur text-[11px] font-semibold border border-white/10">
-            Kamera Lokal
+            Kamera Depan
           </div>
         </div>
 
@@ -196,7 +211,7 @@
             </label>
             <div class="flex items-center gap-2">
               <span>Teks Bawah:</span>
-              <input id="footer-text" type="text" placeholder="Contoh: SnapStudio 2026" oninput="renderFinalCanvas()" class="bg-slate-900 rounded-lg px-2.5 py-1 border border-slate-700 outline-none text-xs w-44" />
+              <input id="footer-text" type="text" placeholder="Contoh: MedStudio 2026" oninput="renderFinalCanvas()" class="bg-slate-900 rounded-lg px-2.5 py-1 border border-slate-700 outline-none text-xs w-44" />
             </div>
           </div>
         </div>
@@ -240,8 +255,8 @@
             <span id="photo-count-badge" class="text-[11px] text-slate-400">0 foto diambil</span>
           </div>
 
-          <div class="bg-slate-950 rounded-2xl p-3 flex items-center justify-center min-h-[320px] max-h-[540px] overflow-auto custom-scrollbar border border-slate-800">
-            <canvas id="final-canvas" class="max-w-full h-auto rounded-lg shadow-xl"></canvas>
+          <div class="bg-slate-950 rounded-2xl p-3 flex justify-center items-start min-h-[280px] border border-slate-800 overflow-hidden">
+            <canvas id="final-canvas" class="rounded-lg shadow-xl"></canvas>
           </div>
 
           <div id="retake-strip" class="flex flex-nowrap gap-2 overflow-x-auto pb-2 custom-scrollbar"></div>
@@ -286,12 +301,24 @@
   </div>
 
   <script>
-    const DB_NAME = 'SnapStudioDB_v2';
+    const DB_NAME = 'MedStudioDB_v2';
     const STORE_TPL = 'templates';
     const STORE_STK = 'stickers';
+    const PEER_CONFIG = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' }
+        ]
+      }
+    };
+
     let db;
     let currentStream = null;
     let isMirror = true;
+    let activeCameraMode = 'user';
+    let isSwitchingCamera = false;
     let photoCornerRadius = 18;
     let capturedPhotos = [];
     let photoTransforms = [];
@@ -306,8 +333,10 @@
     let dragOffsetX = 0;
     let dragOffsetY = 0;
     let peer = null;
+    let activeRoomId = null;
     let remoteCall = null;
-    let remoteFacingMode = 'environment';
+    let remoteRoomTarget = null;
+    let remoteFacingMode = 'user';
 
     const DEFAULT_TEMPLATES = [
       { id: 'default-dark', name: 'Midnight', type: 'color', value: '#0f172a', textColor: '#f8fafc' },
@@ -353,6 +382,93 @@
         overlay.classList.add('hidden');
         overlay.classList.remove('flex');
       }, 150);
+    }
+
+    function updateCameraModeButtons(mode) {
+      activeCameraMode = mode;
+      const btnUser = document.getElementById('mode-btn-user');
+      const btnEnv = document.getElementById('mode-btn-environment');
+      const btnRemote = document.getElementById('mode-btn-remote');
+      if (!btnUser || !btnEnv || !btnRemote) return;
+
+      [btnUser, btnEnv].forEach(b => {
+        b.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition text-slate-300 hover:bg-slate-800';
+      });
+      btnRemote.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition text-indigo-300 hover:bg-indigo-600/20 border border-indigo-500/30';
+
+      if (mode === 'user') {
+        btnUser.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow';
+      } else if (mode === 'environment') {
+        btnEnv.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow';
+      } else if (mode === 'remote') {
+        btnRemote.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition bg-indigo-600 text-white shadow';
+      }
+    }
+
+    async function getStreamByFacing(facing) {
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+        await new Promise(r => setTimeout(r, 300));
+      }
+
+      // 1. Coba facingMode standar terlebih dahulu
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
+          audio: false
+        });
+      } catch (e1) {}
+
+      // 2. Fallback: cari berdasarkan label deviceId
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videos = devices.filter(d => d.kind === 'videoinput');
+        let target = null;
+        if (facing === 'user') {
+          target = videos.find(d => /front|depan|user|selfie/i.test(d.label));
+        } else {
+          target = videos.find(d => /back|rear|belakang|environment|main/i.test(d.label));
+        }
+        if (target && target.deviceId) {
+          return await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: target.deviceId }, width: { ideal: 1280 } },
+            audio: false
+          });
+        }
+        if (videos.length > 1) {
+          const fallbackDev = facing === 'user' ? videos[0] : videos[videos.length - 1];
+          return await navigator.mediaDevices.getUserMedia({
+            video: { deviceId: { exact: fallbackDev.deviceId } },
+            audio: false
+          });
+        }
+      } catch (e2) {}
+
+      // 3. Fallback terakhir: kamera default apa saja yang tersedia
+      return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+
+    async function setCameraMode(facing) {
+      if (isSwitchingCamera) return;
+      isSwitchingCamera = true;
+      updateCameraModeButtons(facing);
+      try {
+        const stream = await getStreamByFacing(facing);
+        currentStream = stream;
+        const video = document.getElementById('preview-video');
+        video.srcObject = stream;
+        await video.play().catch(() => {});
+
+        isMirror = facing === 'user';
+        video.classList.toggle('mirror', isMirror);
+        document.getElementById('btn-mirror').textContent = `Mirror: ${isMirror ? 'ON' : 'OFF'}`;
+        document.getElementById('camera-badge').textContent = facing === 'user' ? 'Kamera Depan' : 'Kamera Belakang';
+      } catch (err) {
+        showToast('Tidak dapat membuka kamera. Pastikan izin kamera aktif & pakai HTTPS.', 'error');
+      } finally {
+        isSwitchingCamera = false;
+      }
     }
 
     function updateCornerRadius(val) {
@@ -683,38 +799,6 @@
       window.addEventListener('touchcancel', onUp);
     }
 
-    async function listCameras() {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videos = devices.filter(d => d.kind === 'videoinput');
-        const sel = document.getElementById('camera-select');
-        sel.innerHTML = '';
-        videos.forEach((v, i) => {
-          const opt = document.createElement('option');
-          opt.value = v.deviceId;
-          opt.textContent = v.label || `Kamera ${i + 1}`;
-          sel.appendChild(opt);
-        });
-        sel.onchange = () => startLocalCamera(sel.value);
-      } catch (e) {}
-    }
-
-    async function startLocalCamera(deviceId = null) {
-      try {
-        if (currentStream) currentStream.getTracks().forEach(t => t.stop());
-        const constraints = {
-          video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } } : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
-          audio: false
-        };
-        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
-        document.getElementById('preview-video').srcObject = currentStream;
-        document.getElementById('camera-badge').textContent = 'Kamera Lokal';
-        await listCameras();
-      } catch (err) {
-        showToast('Akses kamera ditolak atau tidak tersedia.', 'error');
-      }
-    }
-
     function toggleMirror() {
       isMirror = !isMirror;
       document.getElementById('preview-video').classList.toggle('mirror', isMirror);
@@ -722,57 +806,127 @@
     }
 
     function openRemoteQRModal() {
-      if (!peer) {
-        const roomId = 'booth-' + Math.random().toString(36).substring(2, 8);
-        peer = new Peer(roomId);
-        peer.on('call', (call) => {
-          call.answer();
-          call.on('stream', (remoteStream) => {
-            if (currentStream) currentStream.getTracks().forEach(t => t.stop());
-            document.getElementById('preview-video').srcObject = remoteStream;
-            document.getElementById('camera-badge').textContent = 'Kamera HP Terhubung';
-            showToast('Kamera HP berhasil terhubung!', 'success');
-            closeModal();
-          });
-        });
+      const renderQR = (roomId) => {
+        const url = `${window.location.origin}${window.location.pathname}?mode=cam&room=${roomId}`;
+        openModal('Hubungkan Kamera HP', `
+          <p class="mb-3 text-xs text-slate-300">Scan QR Code ini menggunakan kamera HP kamu (pastikan dibuka via HTTPS seperti GitHub Pages / Netlify).</p>
+          <div id="remote-qr-box" class="bg-white p-3 rounded-xl inline-block mx-auto mb-3 flex justify-center"></div>
+          <p class="text-[11px] break-all text-slate-400 bg-slate-900 p-2 rounded-lg">${url}</p>
+        `);
+        setTimeout(() => {
+          const box = document.getElementById('remote-qr-box');
+          if (box) { box.innerHTML = ''; new QRCode(box, { text: url, width: 180, height: 180 }); }
+        }, 120);
+      };
+
+      if (peer && activeRoomId && !peer.destroyed) {
+        renderQR(activeRoomId);
+        return;
       }
-      const url = `${window.location.origin}${window.location.pathname}?mode=cam&room=${peer.id || ''}`;
-      openModal('Hubungkan Kamera HP', `
-        <p class="mb-3 text-xs text-slate-300">Scan QR Code ini menggunakan kamera HP kamu (pastikan dibuka via HTTPS / GitHub Pages / Netlify).</p>
-        <div id="remote-qr-box" class="bg-white p-3 rounded-xl inline-block mx-auto mb-3 flex justify-center"></div>
-        <p class="text-[11px] break-all text-slate-400 bg-slate-900 p-2 rounded-lg">${url}</p>
-      `);
-      setTimeout(() => {
-        const box = document.getElementById('remote-qr-box');
-        if (box) { box.innerHTML = ''; new QRCode(box, { text: url, width: 180, height: 180 }); }
-      }, 150);
+
+      openModal('Menyiapkan Koneksi...', '<p class="text-xs text-center py-6">Menghubungkan ke server QR kamera...</p>');
+      activeRoomId = 'medbooth-' + Math.random().toString(36).substring(2, 8);
+      peer = new Peer(activeRoomId, PEER_CONFIG);
+
+      peer.on('open', (id) => {
+        activeRoomId = id;
+        renderQR(id);
+      });
+
+      peer.on('error', (err) => {
+        showToast('Gagal membuat QR kamera: ' + err.type, 'error');
+        closeModal();
+      });
+
+      peer.on('call', (call) => {
+        call.answer();
+        call.on('stream', (remoteStream) => {
+          if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+          const video = document.getElementById('preview-video');
+          video.srcObject = remoteStream;
+          video.play().catch(() => {});
+          currentStream = remoteStream;
+          updateCameraModeButtons('remote');
+          document.getElementById('camera-badge').textContent = 'Kamera HP Terhubung';
+          showToast('Kamera HP berhasil terhubung!', 'success');
+          closeModal();
+        });
+      });
+    }
+
+    function updateRemoteButtons(facing) {
+      const btnUser = document.getElementById('remote-btn-user');
+      const btnEnv = document.getElementById('remote-btn-env');
+      if (!btnUser || !btnEnv) return;
+      if (facing === 'user') {
+        btnUser.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white';
+        btnEnv.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+      } else {
+        btnEnv.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white';
+        btnUser.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white';
+      }
+    }
+
+    async function switchRemoteFacing(facing) {
+      if (isSwitchingCamera) return;
+      isSwitchingCamera = true;
+      remoteFacingMode = facing;
+      updateRemoteButtons(facing);
+      try {
+        const stream = await getStreamByFacing(facing);
+        currentStream = stream;
+        const rv = document.getElementById('remote-video');
+        rv.srcObject = stream;
+        rv.classList.toggle('mirror', facing === 'user');
+        await rv.play().catch(() => {});
+
+        if (remoteCall && remoteCall.peerConnection) {
+          const sender = remoteCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender && stream.getVideoTracks()[0]) {
+            await sender.replaceTrack(stream.getVideoTracks()[0]);
+          }
+        }
+      } catch (e) {
+        document.getElementById('remote-status').textContent = 'Gagal mengganti kamera.';
+        document.getElementById('remote-status').className = 'text-xs text-rose-400';
+      } finally {
+        isSwitchingCamera = false;
+      }
+    }
+
+    async function reconnectRemote() {
+      if (!remoteRoomTarget || !currentStream) return;
+      document.getElementById('remote-status').textContent = 'Menghubungkan ulang...';
+      document.getElementById('remote-status').className = 'text-xs text-amber-400';
+      const senderPeer = new Peer(undefined, PEER_CONFIG);
+      senderPeer.on('open', () => {
+        remoteCall = senderPeer.call(remoteRoomTarget, currentStream);
+        document.getElementById('remote-status').textContent = 'Terhubung ke Layar Utama!';
+        document.getElementById('remote-status').className = 'text-xs text-emerald-400';
+      });
     }
 
     async function initRemoteSenderMode(roomId) {
+      remoteRoomTarget = roomId;
       document.getElementById('main-app').classList.add('hidden');
       const ui = document.getElementById('remote-cam-ui');
       ui.classList.remove('hidden');
       ui.classList.add('flex');
-      const startRemoteStream = async () => {
-        if (currentStream) currentStream.getTracks().forEach(t => t.stop());
-        currentStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: remoteFacingMode, width: { ideal: 1280 } }, audio: false });
-        document.getElementById('remote-video').srcObject = currentStream;
-      };
-      await startRemoteStream();
-      const senderPeer = new Peer();
+
+      await switchRemoteFacing('user');
+
+      const senderPeer = new Peer(undefined, PEER_CONFIG);
       senderPeer.on('open', () => {
-        remoteCall = senderPeer.call(roomId, currentStream);
-        document.getElementById('remote-status').textContent = 'Terhubung ke Layar Utama!';
-        document.getElementById('remote-status').className = 'text-xs text-emerald-400';
-      });
-      document.getElementById('remote-switch-btn').onclick = async () => {
-        remoteFacingMode = remoteFacingMode === 'environment' ? 'user' : 'environment';
-        await startRemoteStream();
-        if (remoteCall && remoteCall.peerConnection) {
-          const sender = remoteCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-          if (sender) sender.replaceTrack(currentStream.getVideoTracks()[0]);
+        if (currentStream) {
+          remoteCall = senderPeer.call(roomId, currentStream);
+          document.getElementById('remote-status').textContent = 'Terhubung ke Layar Utama!';
+          document.getElementById('remote-status').className = 'text-xs text-emerald-400';
         }
-      };
+      });
+      senderPeer.on('error', () => {
+        document.getElementById('remote-status').textContent = 'Gagal terhubung. Coba ketuk Hubungkan Ulang.';
+        document.getElementById('remote-status').className = 'text-xs text-rose-400';
+      });
     }
 
     function getLayoutConfig() {
@@ -1107,7 +1261,7 @@
       renderTemplateBank();
       renderStickerBank();
       setupCanvasDrag();
-      await startLocalCamera();
+      await setCameraMode('user');
       await renderFinalCanvas();
       document.getElementById('layout-select').onchange = () => renderFinalCanvas();
       document.getElementById('paper-select').onchange = () => renderFinalCanvas();
