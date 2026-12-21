@@ -80,7 +80,7 @@
 
     <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
       <section class="lg:col-span-7 flex flex-col gap-4">
-        <!-- Tombol Mode Kamera di Atas Layar (Menggantikan Dropdown) -->
+        <!-- Tombol Mode Kamera di Atas Layar -->
         <div class="glass rounded-2xl p-1.5 flex items-center gap-1.5">
           <button id="mode-btn-user" onclick="setCameraMode('user')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow">
             Depan
@@ -110,7 +110,7 @@
 
         <div class="glass rounded-2xl p-4 flex flex-col gap-4">
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div>
+            <div id="layout-control-wrap">
               <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Layout</label>
               <select id="layout-select" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none">
                 <option value="1x3">Strip 1x3 (3)</option>
@@ -119,7 +119,7 @@
                 <option value="2x3">Grid 2x3 (6)</option>
               </select>
             </div>
-            <div>
+            <div id="paper-control-wrap">
               <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Ukuran Kertas</label>
               <select id="paper-select" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none">
                 <option value="auto" selected>Auto (Sesuai Grid)</option>
@@ -156,32 +156,41 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-3 text-xs text-slate-300">
-            <span class="shrink-0 text-[11px] text-slate-400">Sudut Foto:</span>
-            <input id="corner-radius-slider" type="range" min="0" max="60" value="18" oninput="updateCornerRadius(this.value)" class="flex-1 accent-pink-500" />
-            <span id="corner-radius-val" class="w-10 text-right font-semibold text-pink-400">18px</span>
+          <!-- Badge Status Auto-Detect (muncul saat PNG berlubang aktif) -->
+          <div id="auto-detect-badge" class="hidden items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
+            <span id="auto-detect-text" class="font-semibold">Auto-Detect Aktif: 0 slot foto</span>
+            <span class="text-[10px] text-emerald-200/80">Ukuran &amp; posisi mengikuti PNG</span>
           </div>
 
-          <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-slate-300 pt-1">
-            <div class="flex items-center gap-2">
-              <span class="w-14 text-slate-400">Atas:</span>
-              <input id="pad-top" type="range" min="0" max="250" value="32" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
-              <span id="pad-top-val" class="w-7 text-right text-slate-400">32</span>
+          <!-- Slider Manual Margin (otomatis disembunyikan saat PNG Auto-Detect aktif) -->
+          <div id="manual-margin-controls" class="flex flex-col gap-3">
+            <div class="flex items-center gap-3 text-xs text-slate-300">
+              <span class="shrink-0 text-[11px] text-slate-400">Sudut Foto:</span>
+              <input id="corner-radius-slider" type="range" min="0" max="60" value="18" oninput="updateCornerRadius(this.value)" class="flex-1 accent-pink-500" />
+              <span id="corner-radius-val" class="w-10 text-right font-semibold text-pink-400">18px</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="w-14 text-slate-400">Bawah:</span>
-              <input id="pad-bottom" type="range" min="0" max="450" value="180" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
-              <span id="pad-bottom-val" class="w-7 text-right text-slate-400">180</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="w-14 text-slate-400">Samping:</span>
-              <input id="pad-side" type="range" min="0" max="150" value="32" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
-              <span id="pad-side-val" class="w-7 text-right text-slate-400">32</span>
-            </div>
-            <div class="flex items-center gap-2">
-              <span class="w-14 text-slate-400">Jarak:</span>
-              <input id="photo-gap" type="range" min="0" max="120" value="24" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
-              <span id="photo-gap-val" class="w-7 text-right text-slate-400">24</span>
+
+            <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-slate-300 pt-1">
+              <div class="flex items-center gap-2">
+                <span class="w-14 text-slate-400">Atas:</span>
+                <input id="pad-top" type="range" min="0" max="250" value="32" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+                <span id="pad-top-val" class="w-7 text-right text-slate-400">32</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-14 text-slate-400">Bawah:</span>
+                <input id="pad-bottom" type="range" min="0" max="450" value="180" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+                <span id="pad-bottom-val" class="w-7 text-right text-slate-400">180</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-14 text-slate-400">Samping:</span>
+                <input id="pad-side" type="range" min="0" max="150" value="32" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+                <span id="pad-side-val" class="w-7 text-right text-slate-400">32</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-14 text-slate-400">Jarak:</span>
+                <input id="photo-gap" type="range" min="0" max="120" value="24" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+                <span id="photo-gap-val" class="w-7 text-right text-slate-400">24</span>
+              </div>
             </div>
           </div>
 
@@ -197,8 +206,11 @@
 
         <div class="glass rounded-2xl p-4">
           <div class="flex items-center justify-between mb-3">
-            <h2 class="text-sm font-bold">Bank Template (PNG Transparan / Warna)</h2>
-            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition">
+            <div>
+              <h2 class="text-sm font-bold">Bank Template (PNG Auto-Detect / Warna)</h2>
+              <p class="text-[11px] text-slate-400">Upload PNG berlubang transparan, aplikasi otomatis mendeteksi slot foto</p>
+            </div>
+            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition shrink-0">
               + Upload PNG Frame
               <input id="template-upload" type="file" accept="image/png" class="hidden" onchange="handleTemplateUpload(event)" />
             </label>
@@ -219,7 +231,7 @@
         <div class="glass rounded-2xl p-4">
           <div class="flex items-center justify-between mb-3">
             <div>
-              <h2 class="text-sm font-bold">Stiker (Drag, Rotate & Flip)</h2>
+              <h2 class="text-sm font-bold">Stiker (Drag, Rotate &amp; Flip)</h2>
               <p class="text-[11px] text-slate-400">Ketuk stiker untuk menambah, lalu geser langsung di gambar hasil</p>
             </div>
             <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition shrink-0">
@@ -251,7 +263,7 @@
       <section class="lg:col-span-5 flex flex-col gap-4">
         <div class="glass rounded-3xl p-4 flex flex-col gap-4 lg:sticky lg:top-20">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold">Preview Hasil & Edit Foto</h2>
+            <h2 class="text-sm font-bold">Preview Hasil &amp; Edit Foto</h2>
             <span id="photo-count-badge" class="text-[11px] text-slate-400">0 foto diambil</span>
           </div>
 
@@ -358,7 +370,7 @@
       setTimeout(() => {
         el.classList.add('opacity-0', 'translate-y-2');
         setTimeout(() => el.remove(), 300);
-      }, 3000);
+      }, 3200);
     }
 
     function openModal(title, htmlContent) {
@@ -382,6 +394,141 @@
         overlay.classList.add('hidden');
         overlay.classList.remove('flex');
       }, 150);
+    }
+
+    // === AUTO-DETECT LUBANG TRANSPARAN PNG (DENGAN 6 PENGAMAN) ===
+    function isAutoDetectActive() {
+      return selectedTemplate.type === 'png' && Array.isArray(selectedTemplate.slots) && selectedTemplate.slots.length > 0;
+    }
+
+    function syncMarginControlsVisibility() {
+      const autoActive = isAutoDetectActive();
+      const manualBox = document.getElementById('manual-margin-controls');
+      const badge = document.getElementById('auto-detect-badge');
+      const badgeText = document.getElementById('auto-detect-text');
+      const layoutWrap = document.getElementById('layout-control-wrap');
+      const paperWrap = document.getElementById('paper-control-wrap');
+
+      if (autoActive) {
+        manualBox.classList.add('hidden');
+        layoutWrap.classList.add('opacity-40', 'pointer-events-none');
+        paperWrap.classList.add('opacity-40', 'pointer-events-none');
+        badge.classList.remove('hidden');
+        badge.classList.add('flex');
+        badgeText.textContent = `Auto-Detect Aktif: ${selectedTemplate.slots.length} slot foto (${selectedTemplate.natW}×${selectedTemplate.natH}px)`;
+      } else {
+        manualBox.classList.remove('hidden');
+        layoutWrap.classList.remove('opacity-40', 'pointer-events-none');
+        paperWrap.classList.remove('opacity-40', 'pointer-events-none');
+        badge.classList.add('hidden');
+        badge.classList.remove('flex');
+      }
+    }
+
+    async function detectPngSlots(dataUrl) {
+      const img = await loadImg(dataUrl);
+      if (!img) return { natW: 0, natH: 0, slots: [] };
+
+      const natW = img.naturalWidth || img.width;
+      const natH = img.naturalHeight || img.height;
+
+      // Pengaman 1: Downscale ke maks 450px agar ringan di HP
+      const maxScan = 450;
+      const scale = Math.min(1, maxScan / Math.max(natW, natH));
+      const sw = Math.max(1, Math.round(natW * scale));
+      const sh = Math.max(1, Math.round(natH * scale));
+
+      const off = document.createElement('canvas');
+      off.width = sw;
+      off.height = sh;
+      const ctx = off.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, sw, sh);
+
+      const pixels = ctx.getImageData(0, 0, sw, sh).data;
+      const visited = new Uint8Array(sw * sh);
+      const totalArea = sw * sh;
+      const minArea = totalArea * 0.04; // Pengaman 3: Filter minimal 4% luas kanvas
+      const alphaThreshold = 50;        // Pengaman 2: Alpha < 50 dianggap lubang transparan
+
+      const queueX = new Int32Array(sw * sh);
+      const queueY = new Int32Array(sw * sh);
+      const foundSlots = [];
+
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const idx = y * sw + x;
+          if (visited[idx]) continue;
+          if (pixels[idx * 4 + 3] >= alphaThreshold) {
+            visited[idx] = 1;
+            continue;
+          }
+
+          let head = 0;
+          let tail = 0;
+          queueX[tail] = x;
+          queueY[tail] = y;
+          tail++;
+          visited[idx] = 1;
+
+          let minX = x, maxX = x, minY = y, maxY = y;
+          let touchesEdge = false;
+          let count = 0;
+
+          while (head < tail) {
+            const cx = queueX[head];
+            const cy = queueY[head];
+            head++;
+            count++;
+
+            if (cx === 0 || cx === sw - 1 || cy === 0 || cy === sh - 1) touchesEdge = true;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            const neighbors = [
+              [cx + 1, cy],
+              [cx - 1, cy],
+              [cx, cy + 1],
+              [cx, cy - 1]
+            ];
+            for (let n = 0; n < 4; n++) {
+              const nx = neighbors[n][0];
+              const ny = neighbors[n][1];
+              if (nx >= 0 && nx < sw && ny >= 0 && ny < sh) {
+                const nIdx = ny * sw + nx;
+                if (!visited[nIdx] && pixels[nIdx * 4 + 3] < alphaThreshold) {
+                  visited[nIdx] = 1;
+                  queueX[tail] = nx;
+                  queueY[tail] = ny;
+                  tail++;
+                }
+              }
+            }
+          }
+
+          const boxW = maxX - minX + 1;
+          const boxH = maxY - minY + 1;
+          // Pengaman 2 & 3: Abaikan jika menyentuh tepi luar atau terlalu kecil
+          if (!touchesEdge && count >= minArea && boxW * boxH >= minArea) {
+            foundSlots.push({
+              x: Math.round(minX / scale),
+              y: Math.round(minY / scale),
+              w: Math.round(boxW / scale),
+              h: Math.round(boxH / scale)
+            });
+          }
+        }
+      }
+
+      // Pengaman 5: Urutkan dengan toleransi baris 10% tinggi kanvas
+      const rowTol = natH * 0.1;
+      foundSlots.sort((a, b) => {
+        if (Math.abs(a.y - b.y) <= rowTol) return a.x - b.x;
+        return a.y - b.y;
+      });
+
+      return { natW, natH, slots: foundSlots };
     }
 
     function updateCameraModeButtons(mode) {
@@ -412,7 +559,6 @@
         await new Promise(r => setTimeout(r, 300));
       }
 
-      // 1. Coba facingMode standar terlebih dahulu
       try {
         return await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
@@ -420,7 +566,6 @@
         });
       } catch (e1) {}
 
-      // 2. Fallback: cari berdasarkan label deviceId
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const videos = devices.filter(d => d.kind === 'videoinput');
@@ -445,7 +590,6 @@
         }
       } catch (e2) {}
 
-      // 3. Fallback terakhir: kamera default apa saja yang tersedia
       return await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     }
 
@@ -602,12 +746,25 @@
         const active = selectedTemplate.id === tpl.id;
         const card = document.createElement('div');
         card.className = `relative shrink-0 w-20 h-24 rounded-xl cursor-pointer overflow-hidden border-2 transition ${active ? 'border-pink-500 scale-105' : 'border-slate-700 hover:border-slate-500'}`;
-        card.onclick = () => { selectedTemplate = tpl; renderTemplateBank(); renderFinalCanvas(); };
+        card.onclick = async () => {
+          if (tpl.type === 'png' && !tpl.slots) {
+            const det = await detectPngSlots(tpl.value);
+            tpl.natW = det.natW;
+            tpl.natH = det.natH;
+            tpl.slots = det.slots;
+            if (db) db.transaction(STORE_TPL, 'readwrite').objectStore(STORE_TPL).put(tpl);
+          }
+          selectedTemplate = tpl;
+          syncMarginControlsVisibility();
+          renderTemplateBank();
+          renderFinalCanvas();
+        };
         if (tpl.type === 'color') {
           card.style.background = tpl.value;
           card.innerHTML = `<div class="absolute bottom-0 inset-x-0 bg-black/50 text-[10px] text-center py-0.5 text-white truncate px-1">${tpl.name}</div>`;
         } else {
-          card.innerHTML = `<img src="${tpl.value}" class="w-full h-full object-cover bg-slate-900" /><div class="absolute bottom-0 inset-x-0 bg-black/60 text-[10px] text-center py-0.5 text-white truncate px-1">${tpl.name}</div><button onclick="deleteTemplate('${tpl.id}', event)" class="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-600 text-[10px] leading-none text-white flex items-center justify-center">&times;</button>`;
+          const slotInfo = tpl.slots && tpl.slots.length > 0 ? `<div class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-emerald-600/90 text-[9px] font-bold text-white">${tpl.slots.length} slot</div>` : '';
+          card.innerHTML = `<img src="${tpl.value}" class="w-full h-full object-cover bg-slate-900" />${slotInfo}<div class="absolute bottom-0 inset-x-0 bg-black/60 text-[10px] text-center py-0.5 text-white truncate px-1">${tpl.name}</div><button onclick="deleteTemplate('${tpl.id}', event)" class="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-600 text-[10px] leading-none text-white flex items-center justify-center">&times;</button>`;
         }
         container.appendChild(card);
       });
@@ -617,14 +774,32 @@
       const file = event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (e) => {
-        const tpl = { id: 'tpl-' + Date.now(), name: file.name.replace(/\.[^/.]+$/, '').slice(0, 12), type: 'png', value: e.target.result, textColor: '#0f172a' };
+      reader.onload = async (e) => {
+        const dataUrl = e.target.result;
+        showToast('Memindai lubang transparan PNG...', 'info');
+        const det = await detectPngSlots(dataUrl);
+        const tpl = {
+          id: 'tpl-' + Date.now(),
+          name: file.name.replace(/\.[^/.]+$/, '').slice(0, 12),
+          type: 'png',
+          value: dataUrl,
+          textColor: '#0f172a',
+          natW: det.natW,
+          natH: det.natH,
+          slots: det.slots
+        };
         db.transaction(STORE_TPL, 'readwrite').objectStore(STORE_TPL).put(tpl).onsuccess = () => {
           customTemplates.push(tpl);
           selectedTemplate = tpl;
+          syncMarginControlsVisibility();
           renderTemplateBank();
           renderFinalCanvas();
-          showToast('Template PNG disimpan!', 'success');
+          // Pengaman 6: Fallback jika 0 lubang ditemukan
+          if (det.slots.length > 0) {
+            showToast(`Berhasil deteksi ${det.slots.length} slot foto otomatis!`, 'success');
+          } else {
+            showToast('Lubang transparan tidak ditemukan. Menggunakan mode grid manual.', 'error');
+          }
         };
       };
       reader.readAsDataURL(file);
@@ -635,7 +810,10 @@
       e.stopPropagation();
       db.transaction(STORE_TPL, 'readwrite').objectStore(STORE_TPL).delete(id).onsuccess = () => {
         customTemplates = customTemplates.filter(t => t.id !== id);
-        if (selectedTemplate.id === id) selectedTemplate = DEFAULT_TEMPLATES[0];
+        if (selectedTemplate.id === id) {
+          selectedTemplate = DEFAULT_TEMPLATES[0];
+          syncMarginControlsVisibility();
+        }
         renderTemplateBank();
         renderFinalCanvas();
       };
@@ -930,6 +1108,9 @@
     }
 
     function getLayoutConfig() {
+      if (isAutoDetectActive()) {
+        return { cols: 1, rows: selectedTemplate.slots.length, total: selectedTemplate.slots.length };
+      }
       const val = document.getElementById('layout-select').value;
       if (val === '1x3') return { cols: 1, rows: 3, total: 3 };
       if (val === '1x4') return { cols: 1, rows: 4, total: 4 };
@@ -938,6 +1119,9 @@
     }
 
     function getPaperSize(cols, rows) {
+      if (isAutoDetectActive() && selectedTemplate.natW && selectedTemplate.natH) {
+        return { w: selectedTemplate.natW, h: selectedTemplate.natH };
+      }
       const paper = document.getElementById('paper-select').value;
       if (paper === '4r') return { w: 1200, h: 1800 };
       if (paper === 'a6') return { w: 1240, h: 1748 };
@@ -1062,6 +1246,7 @@
     }
 
     async function renderFinalCanvas(includeSelectionOutline = true) {
+      const autoActive = isAutoDetectActive();
       const { cols, rows, total } = getLayoutConfig();
       const size = getPaperSize(cols, rows);
       const canvas = document.getElementById('final-canvas');
@@ -1069,47 +1254,82 @@
       canvas.width = size.w;
       canvas.height = size.h;
 
-      const padSide = parseInt(document.getElementById('pad-side')?.value ?? 32);
-      const padTop = parseInt(document.getElementById('pad-top')?.value ?? 32);
-      const padBottom = parseInt(document.getElementById('pad-bottom')?.value ?? 180);
-      const gap = parseInt(document.getElementById('photo-gap')?.value ?? 24);
-
-      const cellW = (size.w - padSide * 2 - (cols - 1) * gap) / cols;
-      const cellH = (size.h - padTop - padBottom - (rows - 1) * gap) / rows;
-
       ctx.fillStyle = selectedTemplate.type === 'color' ? selectedTemplate.value : '#0f172a';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      for (let i = 0; i < total; i++) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = padSide + col * (cellW + gap);
-        const y = padTop + row * (cellH + gap);
+      if (autoActive) {
+        // Render menggunakan koordinat slot otomatis hasil deteksi PNG
+        const slots = selectedTemplate.slots;
+        for (let i = 0; i < slots.length; i++) {
+          const s = slots[i];
+          ctx.save();
+          // Pengaman 4: Clip ketat per kotak lubang agar tidak bocor ke lubang lain
+          ctx.beginPath();
+          ctx.rect(s.x, s.y, s.w, s.h);
+          ctx.clip();
 
-        ctx.save();
-        drawRoundedRectPath(ctx, x, y, cellW, cellH, photoCornerRadius);
-        ctx.clip();
-
-        if (capturedPhotos[i]) {
-          const img = await loadImg(capturedPhotos[i]);
-          if (img) {
-            const t = photoTransforms[i] || { zoom: 1, panX: 0, panY: 0 };
-            const scale = Math.max(cellW / img.width, cellH / img.height) * t.zoom;
-            const drawW = img.width * scale;
-            const drawH = img.height * scale;
-            const drawX = x + (cellW - drawW) / 2 + t.panX;
-            const drawY = y + (cellH - drawH) / 2 + t.panY;
-            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+          if (capturedPhotos[i]) {
+            const img = await loadImg(capturedPhotos[i]);
+            if (img) {
+              const t = photoTransforms[i] || { zoom: 1, panX: 0, panY: 0 };
+              const scale = Math.max(s.w / img.width, s.h / img.height) * t.zoom;
+              const drawW = img.width * scale;
+              const drawH = img.height * scale;
+              const drawX = s.x + (s.w - drawW) / 2 + t.panX;
+              const drawY = s.y + (s.h - drawH) / 2 + t.panY;
+              ctx.drawImage(img, drawX, drawY, drawW, drawH);
+            }
+          } else {
+            ctx.fillStyle = 'rgba(148,163,184,0.22)';
+            ctx.fillRect(s.x, s.y, s.w, s.h);
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            ctx.font = `bold ${Math.max(18, Math.round(Math.min(s.w, s.h) * 0.12))}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText(`Foto ${i + 1}`, s.x + s.w / 2, s.y + s.h / 2 + 8);
           }
-        } else {
-          ctx.fillStyle = 'rgba(148,163,184,0.18)';
-          ctx.fillRect(x, y, cellW, cellH);
-          ctx.fillStyle = 'rgba(148,163,184,0.6)';
-          ctx.font = 'bold 28px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(`Foto ${i + 1}`, x + cellW / 2, y + cellH / 2 + 10);
+          ctx.restore();
         }
-        ctx.restore();
+      } else {
+        // Render mode manual (slider Atas/Bawah/Samping/Jarak)
+        const padSide = parseInt(document.getElementById('pad-side')?.value ?? 32);
+        const padTop = parseInt(document.getElementById('pad-top')?.value ?? 32);
+        const padBottom = parseInt(document.getElementById('pad-bottom')?.value ?? 180);
+        const gap = parseInt(document.getElementById('photo-gap')?.value ?? 24);
+
+        const cellW = (size.w - padSide * 2 - (cols - 1) * gap) / cols;
+        const cellH = (size.h - padTop - padBottom - (rows - 1) * gap) / rows;
+
+        for (let i = 0; i < total; i++) {
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const x = padSide + col * (cellW + gap);
+          const y = padTop + row * (cellH + gap);
+
+          ctx.save();
+          drawRoundedRectPath(ctx, x, y, cellW, cellH, photoCornerRadius);
+          ctx.clip();
+
+          if (capturedPhotos[i]) {
+            const img = await loadImg(capturedPhotos[i]);
+            if (img) {
+              const t = photoTransforms[i] || { zoom: 1, panX: 0, panY: 0 };
+              const scale = Math.max(cellW / img.width, cellH / img.height) * t.zoom;
+              const drawW = img.width * scale;
+              const drawH = img.height * scale;
+              const drawX = x + (cellW - drawW) / 2 + t.panX;
+              const drawY = y + (cellH - drawH) / 2 + t.panY;
+              ctx.drawImage(img, drawX, drawY, drawW, drawH);
+            }
+          } else {
+            ctx.fillStyle = 'rgba(148,163,184,0.18)';
+            ctx.fillRect(x, y, cellW, cellH);
+            ctx.fillStyle = 'rgba(148,163,184,0.6)';
+            ctx.font = 'bold 28px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`Foto ${i + 1}`, x + cellW / 2, y + cellH / 2 + 10);
+          }
+          ctx.restore();
+        }
       }
 
       if (selectedTemplate.type === 'png') {
@@ -1258,6 +1478,7 @@
       }
       await initDB();
       loadSavedAssets();
+      syncMarginControlsVisibility();
       renderTemplateBank();
       renderStickerBank();
       setupCanvasDrag();
