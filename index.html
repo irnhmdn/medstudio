@@ -1,4 +1,4 @@
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
@@ -42,7 +42,7 @@
       <div class="flex justify-between items-center gap-2">
         <div>
           <h1 class="text-lg font-bold text-white">Kamera HP Remote</h1>
-          <p id="remote-status" class="text-xs text-amber-400">Menghubungkan ke layar utama...</p>
+          <p id="remote-status" class="text-xs text-amber-400">Menyiapkan kamera HP...</p>
         </div>
         <div class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 gap-1">
           <button id="remote-btn-user" onclick="switchRemoteFacing('user')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white">Depan</button>
@@ -52,7 +52,7 @@
       <div class="relative rounded-2xl overflow-hidden bg-black aspect-[3/4] border border-slate-800">
         <video id="remote-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
       </div>
-      <button onclick="reconnectRemote()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">Hubungkan Ulang</button>
+      <button onclick="reconnectRemote(true)" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold">Hubungkan Ulang</button>
       <p class="text-xs text-center text-slate-400">Biarkan layar HP tetap menyala selama sesi foto berlangsung.</p>
     </div>
   </div>
@@ -156,13 +156,13 @@
             </div>
           </div>
 
-          <!-- Badge Status Auto-Detect (muncul saat PNG berlubang aktif) -->
+          <!-- Badge Status Auto-Detect -->
           <div id="auto-detect-badge" class="hidden items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
             <span id="auto-detect-text" class="font-semibold">Auto-Detect Aktif: 0 slot foto</span>
             <span class="text-[10px] text-emerald-200/80">Ukuran &amp; posisi mengikuti PNG</span>
           </div>
 
-          <!-- Slider Manual Margin (otomatis disembunyikan saat PNG Auto-Detect aktif) -->
+          <!-- Slider Manual Margin -->
           <div id="manual-margin-controls" class="flex flex-col gap-3">
             <div class="flex items-center gap-3 text-xs text-slate-300">
               <span class="shrink-0 text-[11px] text-slate-400">Sudut Foto:</span>
@@ -321,7 +321,16 @@
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' }
+          {
+            urls: 'turn:openrelay.metered.ca:80',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          },
+          {
+            urls: 'turn:openrelay.metered.ca:443',
+            username: 'openrelayproject',
+            credential: 'openrelayproject'
+          }
         ]
       }
     };
@@ -344,11 +353,18 @@
     let isDraggingSticker = false;
     let dragOffsetX = 0;
     let dragOffsetY = 0;
+
+    // Variabel WebRTC / PeerJS
     let peer = null;
     let activeRoomId = null;
+    let hostDataConn = null;
+    let remotePeer = null;
     let remoteCall = null;
+    let remoteDataConn = null;
     let remoteRoomTarget = null;
     let remoteFacingMode = 'user';
+    let remoteConfirmed = false;
+    let remoteRetryTimer = null;
 
     const DEFAULT_TEMPLATES = [
       { id: 'default-dark', name: 'Midnight', type: 'color', value: '#0f172a', textColor: '#f8fafc' },
@@ -396,7 +412,7 @@
       }, 150);
     }
 
-    // === AUTO-DETECT LUBANG TRANSPARAN PNG (DENGAN 6 PENGAMAN) ===
+    // === AUTO-DETECT LUBANG TRANSPARAN PNG ===
     function isAutoDetectActive() {
       return selectedTemplate.type === 'png' && Array.isArray(selectedTemplate.slots) && selectedTemplate.slots.length > 0;
     }
@@ -432,7 +448,6 @@
       const natW = img.naturalWidth || img.width;
       const natH = img.naturalHeight || img.height;
 
-      // Pengaman 1: Downscale ke maks 450px agar ringan di HP
       const maxScan = 450;
       const scale = Math.min(1, maxScan / Math.max(natW, natH));
       const sw = Math.max(1, Math.round(natW * scale));
@@ -447,8 +462,8 @@
       const pixels = ctx.getImageData(0, 0, sw, sh).data;
       const visited = new Uint8Array(sw * sh);
       const totalArea = sw * sh;
-      const minArea = totalArea * 0.04; // Pengaman 3: Filter minimal 4% luas kanvas
-      const alphaThreshold = 50;        // Pengaman 2: Alpha < 50 dianggap lubang transparan
+      const minArea = totalArea * 0.04;
+      const alphaThreshold = 50;
 
       const queueX = new Int32Array(sw * sh);
       const queueY = new Int32Array(sw * sh);
@@ -463,8 +478,7 @@
             continue;
           }
 
-          let head = 0;
-          let tail = 0;
+          let head = 0, tail = 0;
           queueX[tail] = x;
           queueY[tail] = y;
           tail++;
@@ -486,12 +500,7 @@
             if (cy < minY) minY = cy;
             if (cy > maxY) maxY = cy;
 
-            const neighbors = [
-              [cx + 1, cy],
-              [cx - 1, cy],
-              [cx, cy + 1],
-              [cx, cy - 1]
-            ];
+            const neighbors = [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]];
             for (let n = 0; n < 4; n++) {
               const nx = neighbors[n][0];
               const ny = neighbors[n][1];
@@ -509,7 +518,6 @@
 
           const boxW = maxX - minX + 1;
           const boxH = maxY - minY + 1;
-          // Pengaman 2 & 3: Abaikan jika menyentuh tepi luar atau terlalu kecil
           if (!touchesEdge && count >= minArea && boxW * boxH >= minArea) {
             foundSlots.push({
               x: Math.round(minX / scale),
@@ -521,7 +529,6 @@
         }
       }
 
-      // Pengaman 5: Urutkan dengan toleransi baris 10% tinggi kanvas
       const rowTol = natH * 0.1;
       foundSlots.sort((a, b) => {
         if (Math.abs(a.y - b.y) <= rowTol) return a.x - b.x;
@@ -794,7 +801,6 @@
           syncMarginControlsVisibility();
           renderTemplateBank();
           renderFinalCanvas();
-          // Pengaman 6: Fallback jika 0 lubang ditemukan
           if (det.slots.length > 0) {
             showToast(`Berhasil deteksi ${det.slots.length} slot foto otomatis!`, 'success');
           } else {
@@ -983,13 +989,15 @@
       document.getElementById('btn-mirror').textContent = `Mirror: ${isMirror ? 'ON' : 'OFF'}`;
     }
 
+    // === HOST (LAYAR UTAMA) REMOTE HANDSHAKE & STREAM ===
     function openRemoteQRModal() {
       const renderQR = (roomId) => {
         const url = `${window.location.origin}${window.location.pathname}?mode=cam&room=${roomId}`;
         openModal('Hubungkan Kamera HP', `
-          <p class="mb-3 text-xs text-slate-300">Scan QR Code ini menggunakan kamera HP kamu (pastikan dibuka via HTTPS seperti GitHub Pages / Netlify).</p>
+          <p class="mb-3 text-xs text-slate-300">Scan QR Code ini menggunakan kamera HP kamu. Begitu terhubung, kamera HP otomatis tampil <b>real-time</b> di layar utama.</p>
           <div id="remote-qr-box" class="bg-white p-3 rounded-xl inline-block mx-auto mb-3 flex justify-center"></div>
           <p class="text-[11px] break-all text-slate-400 bg-slate-900 p-2 rounded-lg">${url}</p>
+          <p class="text-[11px] text-center text-amber-300 mt-2">Menunggu sinyal video dari HP...</p>
         `);
         setTimeout(() => {
           const box = document.getElementById('remote-qr-box');
@@ -998,6 +1006,7 @@
       };
 
       if (peer && activeRoomId && !peer.destroyed) {
+        if (peer.disconnected) peer.reconnect();
         renderQR(activeRoomId);
         return;
       }
@@ -1011,25 +1020,63 @@
         renderQR(id);
       });
 
+      peer.on('disconnected', () => {
+        try { peer.reconnect(); } catch (e) {}
+      });
+
       peer.on('error', (err) => {
         showToast('Gagal membuat QR kamera: ' + err.type, 'error');
         closeModal();
       });
 
+      // Jalur DataConnection untuk konfirmasi handshake ke HP
+      peer.on('connection', (conn) => {
+        hostDataConn = conn;
+        conn.on('data', (msg) => {
+          if (msg === 'READY') {
+            showToast('HP terdeteksi, menunggu video...', 'info');
+          }
+        });
+      });
+
+      // Terima panggilan video dari HP
       peer.on('call', (call) => {
         call.answer();
         call.on('stream', (remoteStream) => {
-          if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+          if (!remoteStream || remoteStream.getVideoTracks().length === 0) return;
+
+          if (currentStream && currentStream !== remoteStream) {
+            currentStream.getTracks().forEach(t => t.stop());
+          }
           const video = document.getElementById('preview-video');
           video.srcObject = remoteStream;
           video.play().catch(() => {});
           currentStream = remoteStream;
+
           updateCameraModeButtons('remote');
-          document.getElementById('camera-badge').textContent = 'Kamera HP Terhubung';
-          showToast('Kamera HP berhasil terhubung!', 'success');
+          document.getElementById('camera-badge').textContent = 'Kamera HP (LIVE)';
+          showToast('Kamera HP berhasil tampil real-time!', 'success');
           closeModal();
+
+          // Kirim konfirmasi ke HP bahwa video BENAR-BENAR sudah tampil
+          if (hostDataConn && hostDataConn.open) {
+            hostDataConn.send('VIDEO_RECEIVED');
+          }
+        });
+
+        call.on('close', () => {
+          showToast('Koneksi HP terputus. Kembali ke kamera lokal.', 'info');
+          setCameraMode('user');
         });
       });
+    }
+
+    // === HP EKSTERNAL (REMOTE SENDER) ===
+    function updateRemoteStatus(text, colorClass) {
+      const el = document.getElementById('remote-status');
+      if (!el) return;
+      el.textContent = text;
+      el.className = `text-xs ${colorClass}`;
     }
 
     function updateRemoteButtons(facing) {
@@ -1065,22 +1112,67 @@
           }
         }
       } catch (e) {
-        document.getElementById('remote-status').textContent = 'Gagal mengganti kamera.';
-        document.getElementById('remote-status').className = 'text-xs text-rose-400';
+        updateRemoteStatus('Gagal mengganti kamera.', 'text-rose-400');
       } finally {
         isSwitchingCamera = false;
       }
     }
 
-    async function reconnectRemote() {
+    function clearRemoteRetry() {
+      if (remoteRetryTimer) {
+        clearInterval(remoteRetryTimer);
+        remoteRetryTimer = null;
+      }
+    }
+
+    function placeRemoteCall() {
+      if (!remotePeer || !remoteRoomTarget || !currentStream || remoteConfirmed) return;
+      try {
+        remoteCall = remotePeer.call(remoteRoomTarget, currentStream);
+      } catch (e) {}
+    }
+
+    async function reconnectRemote(manual = false) {
       if (!remoteRoomTarget || !currentStream) return;
-      document.getElementById('remote-status').textContent = 'Menghubungkan ulang...';
-      document.getElementById('remote-status').className = 'text-xs text-amber-400';
-      const senderPeer = new Peer(undefined, PEER_CONFIG);
-      senderPeer.on('open', () => {
-        remoteCall = senderPeer.call(remoteRoomTarget, currentStream);
-        document.getElementById('remote-status').textContent = 'Terhubung ke Layar Utama!';
-        document.getElementById('remote-status').className = 'text-xs text-emerald-400';
+      remoteConfirmed = false;
+      clearRemoteRetry();
+      updateRemoteStatus('Menghubungkan ke layar utama...', 'text-amber-400');
+
+      if (manual && remotePeer && !remotePeer.destroyed) {
+        try { remotePeer.destroy(); } catch (e) {}
+      }
+
+      remotePeer = new Peer(undefined, PEER_CONFIG);
+
+      remotePeer.on('open', () => {
+        // 1. Buka DataConnection untuk handshake
+        remoteDataConn = remotePeer.connect(remoteRoomTarget);
+        remoteDataConn.on('open', () => {
+          remoteDataConn.send('READY');
+          placeRemoteCall();
+        });
+        remoteDataConn.on('data', (msg) => {
+          if (msg === 'VIDEO_RECEIVED') {
+            remoteConfirmed = true;
+            clearRemoteRetry();
+            updateRemoteStatus('LIVE di Layar Utama!', 'text-emerald-400 font-bold');
+          }
+        });
+
+        // 2. Panggil video langsung + retry otomatis setiap 3 detik sampai dikonfirmasi
+        placeRemoteCall();
+        remoteRetryTimer = setInterval(() => {
+          if (remoteConfirmed) {
+            clearRemoteRetry();
+            return;
+          }
+          if (remoteDataConn && remoteDataConn.open) remoteDataConn.send('READY');
+          placeRemoteCall();
+        }, 3000);
+      });
+
+      remotePeer.on('error', () => {
+        updateRemoteStatus('Gagal terhubung. Coba ketuk Hubungkan Ulang.', 'text-rose-400');
       });
     }
 
@@ -1092,19 +1184,7 @@
       ui.classList.add('flex');
 
       await switchRemoteFacing('user');
-
-      const senderPeer = new Peer(undefined, PEER_CONFIG);
-      senderPeer.on('open', () => {
-        if (currentStream) {
-          remoteCall = senderPeer.call(roomId, currentStream);
-          document.getElementById('remote-status').textContent = 'Terhubung ke Layar Utama!';
-          document.getElementById('remote-status').className = 'text-xs text-emerald-400';
-        }
-      });
-      senderPeer.on('error', () => {
-        document.getElementById('remote-status').textContent = 'Gagal terhubung. Coba ketuk Hubungkan Ulang.';
-        document.getElementById('remote-status').className = 'text-xs text-rose-400';
-      });
+      await reconnectRemote(false);
     }
 
     function getLayoutConfig() {
@@ -1258,12 +1338,10 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       if (autoActive) {
-        // Render menggunakan koordinat slot otomatis hasil deteksi PNG
         const slots = selectedTemplate.slots;
         for (let i = 0; i < slots.length; i++) {
           const s = slots[i];
           ctx.save();
-          // Pengaman 4: Clip ketat per kotak lubang agar tidak bocor ke lubang lain
           ctx.beginPath();
           ctx.rect(s.x, s.y, s.w, s.h);
           ctx.clip();
@@ -1290,7 +1368,6 @@
           ctx.restore();
         }
       } else {
-        // Render mode manual (slider Atas/Bawah/Samping/Jarak)
         const padSide = parseInt(document.getElementById('pad-side')?.value ?? 32);
         const padTop = parseInt(document.getElementById('pad-top')?.value ?? 32);
         const padBottom = parseInt(document.getElementById('pad-bottom')?.value ?? 180);
