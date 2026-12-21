@@ -1,0 +1,1120 @@
+ <!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MedStudio Booth</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #0f172a; color: #f8fafc; overflow-x: hidden; }
+    .glass { background: rgba(30, 41, 59, 0.72); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.08); }
+    .flash-overlay { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 9999; transition: opacity 0.12s ease-out; }
+    .flash-active { opacity: 0.95; }
+    .mirror { transform: scaleX(-1); }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+    #final-canvas { touch-action: pan-x pan-y; cursor: grab; }
+    #final-canvas.dragging-sticker { touch-action: none; cursor: grabbing; }
+    #retake-strip { touch-action: pan-x; -webkit-overflow-scrolling: touch; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <div id="flash" class="flash-overlay"></div>
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+  <div id="modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div id="modal-box" class="glass rounded-2xl max-w-md w-full p-6 shadow-2xl transform scale-95 opacity-0 transition-all duration-200">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="modal-title" class="text-lg font-bold text-white"></h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-white text-xl font-bold">&times;</button>
+      </div>
+      <div id="modal-content" class="text-sm text-slate-300"></div>
+    </div>
+  </div>
+
+  <div id="remote-cam-ui" class="hidden min-h-screen flex-col items-center justify-center p-4 bg-slate-950">
+    <div class="w-full max-w-md flex flex-col gap-4">
+      <div class="flex justify-between items-center">
+        <div>
+          <h1 class="text-lg font-bold text-white">Kamera HP Remote</h1>
+          <p id="remote-status" class="text-xs text-amber-400">Menghubungkan ke layar utama...</p>
+        </div>
+        <button id="remote-switch-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-semibold border border-slate-700">Ganti Kamera</button>
+      </div>
+      <div class="relative rounded-2xl overflow-hidden bg-black aspect-[3/4] border border-slate-800">
+        <video id="remote-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+      </div>
+      <p class="text-xs text-center text-slate-400">Biarkan layar HP tetap menyala selama sesi foto berlangsung.</p>
+    </div>
+  </div>
+
+  <div id="main-app" class="flex-1 flex flex-col">
+    <header class="glass sticky top-0 z-40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-500 to-indigo-600 flex items-center justify-center font-extrabold text-white shadow-lg">P</div>
+        <div>
+          <h1 class="font-extrabold text-base leading-tight tracking-tight">SnapStudio Booth</h1>
+          <p class="text-[11px] text-slate-400">Self-Hosted Web Photobooth</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <select id="camera-select" class="bg-slate-800/90 text-xs text-slate-100 rounded-xl px-3 py-2 border border-slate-700 outline-none focus:border-pink-500 max-w-[170px]"></select>
+        <button onclick="openRemoteQRModal()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold transition flex items-center gap-1.5">
+          <span>Hubungkan HP</span>
+        </button>
+        <button onclick="toggleMirror()" id="btn-mirror" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition">
+          Mirror: ON
+        </button>
+        <button onclick="openCloudSettings()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition">
+          Cloud QR
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <section class="lg:col-span-7 flex flex-col gap-4">
+        <div class="relative rounded-3xl overflow-hidden bg-black aspect-[4/3] sm:aspect-[16/10] border border-slate-800 shadow-2xl flex items-center justify-center">
+          <video id="preview-video" autoplay playsinline muted class="w-full h-full object-cover mirror"></video>
+
+          <div id="countdown-badge" class="hidden absolute inset-0 flex items-center justify-center bg-black/30">
+            <span id="countdown-text" class="text-8xl sm:text-9xl font-extrabold text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.8)]">3</span>
+          </div>
+
+          <div id="session-indicator" class="hidden absolute top-4 left-4 px-3 py-1 rounded-full bg-pink-600/90 text-xs font-bold shadow">
+            Foto 1 / 4
+          </div>
+          <div id="camera-badge" class="absolute top-4 right-4 px-3 py-1 rounded-full bg-black/60 backdrop-blur text-[11px] font-semibold border border-white/10">
+            Kamera Lokal
+          </div>
+        </div>
+
+        <div class="glass rounded-2xl p-4 flex flex-col gap-4">
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div>
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Layout</label>
+              <select id="layout-select" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none">
+                <option value="1x3">Strip 1x3 (3)</option>
+                <option value="1x4" selected>Strip 1x4 (4)</option>
+                <option value="2x2">Grid 2x2 (4)</option>
+                <option value="2x3">Grid 2x3 (6)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Ukuran Kertas</label>
+              <select id="paper-select" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none">
+                <option value="auto" selected>Auto (Sesuai Grid)</option>
+                <option value="4r">4R (10x15 cm)</option>
+                <option value="a6">A6 (10.5x14.8 cm)</option>
+                <option value="story">Story (9:16)</option>
+                <option value="square">Square (1:1)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Countdown</label>
+              <input id="countdown-input" type="number" min="1" max="15" value="3" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Suara TTS</label>
+              <select id="tts-lang" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none">
+                <option value="id-ID" selected>Indonesia</option>
+                <option value="en-US">English</option>
+                <option value="ja-JP">Jepang</option>
+                <option value="ko-KR">Korea</option>
+                <option value="ar-SA">Arab</option>
+                <option value="off">Mati</option>
+              </select>
+            </div>
+            <div class="col-span-2 sm:col-span-1">
+              <label class="block text-[10px] uppercase tracking-wider text-slate-400 mb-1">Filter</label>
+              <select id="filter-select" class="w-full bg-slate-900 text-xs rounded-lg px-2 py-2 border border-slate-700 outline-none">
+                <option value="none">Normal</option>
+                <option value="grayscale(100%)">B&W Klasik</option>
+                <option value="sepia(45%) contrast(108%)">Vintage</option>
+                <option value="brightness(112%) saturate(115%)">Bright Glow</option>
+                <option value="contrast(120%) saturate(85%)">Cinematic</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3 text-xs text-slate-300">
+            <span class="shrink-0 text-[11px] text-slate-400">Sudut Foto:</span>
+            <input id="corner-radius-slider" type="range" min="0" max="60" value="18" oninput="updateCornerRadius(this.value)" class="flex-1 accent-pink-500" />
+            <span id="corner-radius-val" class="w-10 text-right font-semibold text-pink-400">18px</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] text-slate-300 pt-1">
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-slate-400">Atas:</span>
+              <input id="pad-top" type="range" min="0" max="250" value="32" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+              <span id="pad-top-val" class="w-7 text-right text-slate-400">32</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-slate-400">Bawah:</span>
+              <input id="pad-bottom" type="range" min="0" max="450" value="180" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+              <span id="pad-bottom-val" class="w-7 text-right text-slate-400">180</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-slate-400">Samping:</span>
+              <input id="pad-side" type="range" min="0" max="150" value="32" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+              <span id="pad-side-val" class="w-7 text-right text-slate-400">32</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-slate-400">Jarak:</span>
+              <input id="photo-gap" type="range" min="0" max="120" value="24" oninput="updateFramePadding()" class="flex-1 accent-pink-500" />
+              <span id="photo-gap-val" class="w-7 text-right text-slate-400">24</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-start" onclick="startSession()" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 font-bold text-sm shadow-lg shadow-pink-500/25 transition active:scale-95">
+              Mulai Sesi Foto
+            </button>
+            <button id="btn-reset" onclick="resetPhotos()" class="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 font-semibold text-sm border border-slate-700 transition">
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="glass rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold">Bank Template (PNG Transparan / Warna)</h2>
+            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition">
+              + Upload PNG Frame
+              <input id="template-upload" type="file" accept="image/png" class="hidden" onchange="handleTemplateUpload(event)" />
+            </label>
+          </div>
+          <div id="template-bank" class="flex gap-3 overflow-x-auto pb-2 custom-scrollbar"></div>
+          <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-slate-300">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="show-date" type="checkbox" checked onchange="renderFinalCanvas()" class="accent-pink-500" />
+              <span>Tampilkan Tanggal Otomatis</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <span>Teks Bawah:</span>
+              <input id="footer-text" type="text" placeholder="Contoh: SnapStudio 2026" oninput="renderFinalCanvas()" class="bg-slate-900 rounded-lg px-2.5 py-1 border border-slate-700 outline-none text-xs w-44" />
+            </div>
+          </div>
+        </div>
+
+        <div class="glass rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-bold">Stiker (Drag, Rotate & Flip)</h2>
+              <p class="text-[11px] text-slate-400">Ketuk stiker untuk menambah, lalu geser langsung di gambar hasil</p>
+            </div>
+            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-700 transition shrink-0">
+              + Upload Stiker
+              <input id="sticker-upload" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="handleStickerUpload(event)" />
+            </label>
+          </div>
+          <div id="sticker-bank" class="flex gap-2 overflow-x-auto pb-2 custom-scrollbar"></div>
+
+          <div id="active-sticker-controls" class="hidden mt-3 pt-3 border-t border-slate-800 flex flex-col gap-2.5">
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-slate-400 w-14">Ukuran</span>
+              <input id="sticker-size-slider" type="range" min="40" max="320" value="110" oninput="resizeSelectedSticker(this.value)" class="flex-1 accent-pink-500" />
+              <span id="sticker-size-val" class="text-[11px] text-slate-300 w-10 text-right">110px</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-slate-400 w-14">Putar</span>
+              <input id="sticker-rotate-slider" type="range" min="-180" max="180" value="0" oninput="rotateSelectedSticker(this.value)" class="flex-1 accent-indigo-500" />
+              <span id="sticker-rotate-val" class="text-[11px] text-slate-300 w-10 text-right">0°</span>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button onclick="flipSelectedSticker()" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">Flip Horizontal</button>
+              <button onclick="removeSelectedSticker()" class="px-4 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-xs font-semibold transition">Hapus</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="lg:col-span-5 flex flex-col gap-4">
+        <div class="glass rounded-3xl p-4 flex flex-col gap-4 lg:sticky lg:top-20">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold">Preview Hasil & Edit Foto</h2>
+            <span id="photo-count-badge" class="text-[11px] text-slate-400">0 foto diambil</span>
+          </div>
+
+          <div class="bg-slate-950 rounded-2xl p-3 flex items-center justify-center min-h-[320px] max-h-[540px] overflow-auto custom-scrollbar border border-slate-800">
+            <canvas id="final-canvas" class="max-w-full h-auto rounded-lg shadow-xl"></canvas>
+          </div>
+
+          <div id="retake-strip" class="flex flex-nowrap gap-2 overflow-x-auto pb-2 custom-scrollbar"></div>
+
+          <div id="photo-edit-panel" class="hidden bg-slate-900/90 border border-slate-700 rounded-2xl p-3 flex-col gap-2.5">
+            <div class="flex items-center justify-between">
+              <span id="photo-edit-title" class="text-xs font-bold text-pink-400">Edit Foto 1</span>
+              <button onclick="closePhotoEdit()" class="text-xs text-slate-400 hover:text-white">&times; Tutup</button>
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="w-12 text-slate-400">Zoom:</span>
+              <input id="edit-zoom" type="range" min="1" max="3" step="0.05" value="1" oninput="applyPhotoTransform()" class="flex-1 accent-pink-500" />
+              <span id="edit-zoom-val" class="w-10 text-right text-slate-300">100%</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="w-12 text-slate-400">Geser X:</span>
+              <input id="edit-pan-x" type="range" min="-200" max="200" value="0" oninput="applyPhotoTransform()" class="flex-1 accent-indigo-500" />
+              <span id="edit-pan-x-val" class="w-10 text-right text-slate-300">0</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+              <span class="w-12 text-slate-400">Geser Y:</span>
+              <input id="edit-pan-y" type="range" min="-200" max="200" value="0" oninput="applyPhotoTransform()" class="flex-1 accent-indigo-500" />
+              <span id="edit-pan-y-val" class="w-10 text-right text-slate-300">0</span>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button onclick="resetPhotoTransform()" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold">Reset Posisi</button>
+              <button onclick="retakeSelectedPhoto()" class="flex-1 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-xs font-semibold">Ulang Foto</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="downloadResult()" class="py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm transition active:scale-95">
+              Download PNG
+            </button>
+            <button onclick="generateResultQR()" class="py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm transition active:scale-95">
+              QR Code Hasil
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const DB_NAME = 'SnapStudioDB_v2';
+    const STORE_TPL = 'templates';
+    const STORE_STK = 'stickers';
+    let db;
+    let currentStream = null;
+    let isMirror = true;
+    let photoCornerRadius = 18;
+    let capturedPhotos = [];
+    let photoTransforms = [];
+    let selectedPhotoIdx = -1;
+    let isSessionRunning = false;
+    let selectedTemplate = { id: 'default-dark', name: 'Midnight', type: 'color', value: '#0f172a', textColor: '#f8fafc' };
+    let customTemplates = [];
+    let customStickers = [];
+    let placedStickers = [];
+    let selectedStickerIdx = -1;
+    let isDraggingSticker = false;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+    let peer = null;
+    let remoteCall = null;
+    let remoteFacingMode = 'environment';
+
+    const DEFAULT_TEMPLATES = [
+      { id: 'default-dark', name: 'Midnight', type: 'color', value: '#0f172a', textColor: '#f8fafc' },
+      { id: 'default-white', name: 'Minimal White', type: 'color', value: '#ffffff', textColor: '#0f172a' },
+      { id: 'default-pink', name: 'Soft Pink', type: 'color', value: '#fce7f3', textColor: '#831843' },
+      { id: 'default-navy', name: 'Navy Gold', type: 'color', value: '#1e3a8a', textColor: '#fef08a' }
+    ];
+
+    const DEFAULT_EMOJIS = ['✨', '❤️', '🔥', '😎', '🎉', '🌸', '⭐', '👑', '📸', '💖'];
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = { info: 'bg-slate-800 border-slate-700', success: 'bg-emerald-900/90 border-emerald-500/40', error: 'bg-rose-900/90 border-rose-500/40' };
+      el.className = `${colors[type] || colors.info} border text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-xl transition-all duration-300 opacity-0 translate-y-2`;
+      el.textContent = msg;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function openModal(title, htmlContent) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-content').innerHTML = htmlContent;
+      const overlay = document.getElementById('modal-overlay');
+      const box = document.getElementById('modal-box');
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      requestAnimationFrame(() => {
+        box.classList.remove('scale-95', 'opacity-0');
+        box.classList.add('scale-100', 'opacity-100');
+      });
+    }
+
+    function closeModal() {
+      const overlay = document.getElementById('modal-overlay');
+      const box = document.getElementById('modal-box');
+      box.classList.add('scale-95', 'opacity-0');
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }, 150);
+    }
+
+    function updateCornerRadius(val) {
+      photoCornerRadius = parseInt(val) || 0;
+      document.getElementById('corner-radius-val').textContent = `${photoCornerRadius}px`;
+      renderFinalCanvas();
+    }
+
+    function updateFramePadding() {
+      document.getElementById('pad-top-val').textContent = document.getElementById('pad-top').value;
+      document.getElementById('pad-bottom-val').textContent = document.getElementById('pad-bottom').value;
+      document.getElementById('pad-side-val').textContent = document.getElementById('pad-side').value;
+      document.getElementById('photo-gap-val').textContent = document.getElementById('photo-gap').value;
+      renderFinalCanvas();
+    }
+
+    function openPhotoEdit(index) {
+      selectedPhotoIdx = index;
+      const t = photoTransforms[index] || { zoom: 1, panX: 0, panY: 0 };
+      document.getElementById('photo-edit-title').textContent = `Edit Foto ${index + 1}`;
+      document.getElementById('edit-zoom').value = t.zoom;
+      document.getElementById('edit-zoom-val').textContent = `${Math.round(t.zoom * 100)}%`;
+      document.getElementById('edit-pan-x').value = t.panX;
+      document.getElementById('edit-pan-x-val').textContent = t.panX;
+      document.getElementById('edit-pan-y').value = t.panY;
+      document.getElementById('edit-pan-y-val').textContent = t.panY;
+      const panel = document.getElementById('photo-edit-panel');
+      panel.classList.remove('hidden');
+      panel.classList.add('flex');
+      renderRetakeStrip();
+    }
+
+    function closePhotoEdit() {
+      selectedPhotoIdx = -1;
+      const panel = document.getElementById('photo-edit-panel');
+      panel.classList.add('hidden');
+      panel.classList.remove('flex');
+      renderRetakeStrip();
+    }
+
+    function applyPhotoTransform() {
+      if (selectedPhotoIdx < 0) return;
+      const zoom = parseFloat(document.getElementById('edit-zoom').value) || 1;
+      const panX = parseInt(document.getElementById('edit-pan-x').value) || 0;
+      const panY = parseInt(document.getElementById('edit-pan-y').value) || 0;
+      photoTransforms[selectedPhotoIdx] = { zoom, panX, panY };
+      document.getElementById('edit-zoom-val').textContent = `${Math.round(zoom * 100)}%`;
+      document.getElementById('edit-pan-x-val').textContent = panX;
+      document.getElementById('edit-pan-y-val').textContent = panY;
+      renderFinalCanvas();
+    }
+
+    function resetPhotoTransform() {
+      if (selectedPhotoIdx < 0) return;
+      photoTransforms[selectedPhotoIdx] = { zoom: 1, panX: 0, panY: 0 };
+      openPhotoEdit(selectedPhotoIdx);
+      renderFinalCanvas();
+    }
+
+    function retakeSelectedPhoto() {
+      if (selectedPhotoIdx < 0) return;
+      retakeSingle(selectedPhotoIdx);
+    }
+
+    function speakCountdown(num) {
+      const lang = document.getElementById('tts-lang').value;
+      if (lang === 'off' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(num));
+        u.lang = lang;
+        u.rate = 1.15;
+        u.pitch = 1.05;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function playShutterSound() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(900, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(120, ctx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.08);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.09);
+      } catch (e) {}
+    }
+
+    function triggerFlash() {
+      const f = document.getElementById('flash');
+      f.classList.add('flash-active');
+      playShutterSound();
+      setTimeout(() => f.classList.remove('flash-active'), 140);
+    }
+
+    function initDB() {
+      return new Promise((resolve) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_TPL)) database.createObjectStore(STORE_TPL, { keyPath: 'id' });
+          if (!database.objectStoreNames.contains(STORE_STK)) database.createObjectStore(STORE_STK, { keyPath: 'id' });
+        };
+        req.onsuccess = (e) => { db = e.target.result; resolve(); };
+        req.onerror = () => resolve();
+      });
+    }
+
+    function loadSavedAssets() {
+      if (!db) return;
+      db.transaction(STORE_TPL, 'readonly').objectStore(STORE_TPL).getAll().onsuccess = (e) => {
+        customTemplates = e.target.result || [];
+        renderTemplateBank();
+      };
+      db.transaction(STORE_STK, 'readonly').objectStore(STORE_STK).getAll().onsuccess = (e) => {
+        customStickers = e.target.result || [];
+        renderStickerBank();
+      };
+    }
+
+    function renderTemplateBank() {
+      const container = document.getElementById('template-bank');
+      container.innerHTML = '';
+      [...DEFAULT_TEMPLATES, ...customTemplates].forEach(tpl => {
+        const active = selectedTemplate.id === tpl.id;
+        const card = document.createElement('div');
+        card.className = `relative shrink-0 w-20 h-24 rounded-xl cursor-pointer overflow-hidden border-2 transition ${active ? 'border-pink-500 scale-105' : 'border-slate-700 hover:border-slate-500'}`;
+        card.onclick = () => { selectedTemplate = tpl; renderTemplateBank(); renderFinalCanvas(); };
+        if (tpl.type === 'color') {
+          card.style.background = tpl.value;
+          card.innerHTML = `<div class="absolute bottom-0 inset-x-0 bg-black/50 text-[10px] text-center py-0.5 text-white truncate px-1">${tpl.name}</div>`;
+        } else {
+          card.innerHTML = `<img src="${tpl.value}" class="w-full h-full object-cover bg-slate-900" /><div class="absolute bottom-0 inset-x-0 bg-black/60 text-[10px] text-center py-0.5 text-white truncate px-1">${tpl.name}</div><button onclick="deleteTemplate('${tpl.id}', event)" class="absolute top-1 right-1 w-4 h-4 rounded-full bg-rose-600 text-[10px] leading-none text-white flex items-center justify-center">&times;</button>`;
+        }
+        container.appendChild(card);
+      });
+    }
+
+    function handleTemplateUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const tpl = { id: 'tpl-' + Date.now(), name: file.name.replace(/\.[^/.]+$/, '').slice(0, 12), type: 'png', value: e.target.result, textColor: '#0f172a' };
+        db.transaction(STORE_TPL, 'readwrite').objectStore(STORE_TPL).put(tpl).onsuccess = () => {
+          customTemplates.push(tpl);
+          selectedTemplate = tpl;
+          renderTemplateBank();
+          renderFinalCanvas();
+          showToast('Template PNG disimpan!', 'success');
+        };
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function deleteTemplate(id, e) {
+      e.stopPropagation();
+      db.transaction(STORE_TPL, 'readwrite').objectStore(STORE_TPL).delete(id).onsuccess = () => {
+        customTemplates = customTemplates.filter(t => t.id !== id);
+        if (selectedTemplate.id === id) selectedTemplate = DEFAULT_TEMPLATES[0];
+        renderTemplateBank();
+        renderFinalCanvas();
+      };
+    }
+
+    function renderStickerBank() {
+      const container = document.getElementById('sticker-bank');
+      container.innerHTML = '';
+      DEFAULT_EMOJIS.forEach(em => {
+        const btn = document.createElement('button');
+        btn.className = 'shrink-0 w-12 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl flex items-center justify-center transition active:scale-90';
+        btn.textContent = em;
+        btn.onclick = () => addStickerToCanvas({ type: 'emoji', value: em });
+        container.appendChild(btn);
+      });
+      customStickers.forEach(stk => {
+        const wrap = document.createElement('div');
+        wrap.className = 'relative shrink-0 w-12 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 p-1 cursor-pointer flex items-center justify-center';
+        wrap.onclick = () => addStickerToCanvas({ type: 'image', value: stk.value });
+        wrap.innerHTML = `<img src="${stk.value}" class="max-w-full max-h-full object-contain" /><button onclick="deleteStickerAsset('${stk.id}', event)" class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-[10px] leading-none text-white flex items-center justify-center">&times;</button>`;
+        container.appendChild(wrap);
+      });
+    }
+
+    function handleStickerUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const stk = { id: 'stk-' + Date.now(), value: e.target.result };
+        db.transaction(STORE_STK, 'readwrite').objectStore(STORE_STK).put(stk).onsuccess = () => {
+          customStickers.push(stk);
+          renderStickerBank();
+          addStickerToCanvas({ type: 'image', value: stk.value });
+          showToast('Stiker custom disimpan!', 'success');
+        };
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function deleteStickerAsset(id, e) {
+      e.stopPropagation();
+      db.transaction(STORE_STK, 'readwrite').objectStore(STORE_STK).delete(id).onsuccess = () => {
+        customStickers = customStickers.filter(s => s.id !== id);
+        renderStickerBank();
+      };
+    }
+
+    function addStickerToCanvas(item) {
+      const canvas = document.getElementById('final-canvas');
+      placedStickers.push({ type: item.type, value: item.value, x: canvas.width / 2, y: canvas.height / 2, size: 110, rotation: 0, flipX: false });
+      selectedStickerIdx = placedStickers.length - 1;
+      updateStickerControls();
+      renderFinalCanvas();
+    }
+
+    function updateStickerControls() {
+      const bar = document.getElementById('active-sticker-controls');
+      if (selectedStickerIdx >= 0 && placedStickers[selectedStickerIdx]) {
+        const s = placedStickers[selectedStickerIdx];
+        bar.classList.remove('hidden');
+        document.getElementById('sticker-size-slider').value = s.size;
+        document.getElementById('sticker-size-val').textContent = `${s.size}px`;
+        document.getElementById('sticker-rotate-slider').value = s.rotation || 0;
+        document.getElementById('sticker-rotate-val').textContent = `${s.rotation || 0}°`;
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    function resizeSelectedSticker(val) {
+      if (selectedStickerIdx < 0) return;
+      const size = parseInt(val);
+      placedStickers[selectedStickerIdx].size = size;
+      document.getElementById('sticker-size-val').textContent = `${size}px`;
+      renderFinalCanvas();
+    }
+
+    function rotateSelectedSticker(val) {
+      if (selectedStickerIdx < 0) return;
+      const deg = parseInt(val);
+      placedStickers[selectedStickerIdx].rotation = deg;
+      document.getElementById('sticker-rotate-val').textContent = `${deg}°`;
+      renderFinalCanvas();
+    }
+
+    function flipSelectedSticker() {
+      if (selectedStickerIdx < 0) return;
+      placedStickers[selectedStickerIdx].flipX = !placedStickers[selectedStickerIdx].flipX;
+      renderFinalCanvas();
+    }
+
+    function removeSelectedSticker() {
+      if (selectedStickerIdx < 0) return;
+      placedStickers.splice(selectedStickerIdx, 1);
+      selectedStickerIdx = -1;
+      updateStickerControls();
+      renderFinalCanvas();
+    }
+
+    function setupCanvasDrag() {
+      const canvas = document.getElementById('final-canvas');
+      const getPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: (clientX - rect.left) * (canvas.width / rect.width),
+          y: (clientY - rect.top) * (canvas.height / rect.height)
+        };
+      };
+
+      const onDown = (e) => {
+        if (placedStickers.length === 0) return;
+        const pos = getPos(e);
+        for (let i = placedStickers.length - 1; i >= 0; i--) {
+          const s = placedStickers[i];
+          const half = s.size / 2;
+          if (pos.x >= s.x - half && pos.x <= s.x + half && pos.y >= s.y - half && pos.y <= s.y + half) {
+            selectedStickerIdx = i;
+            isDraggingSticker = true;
+            dragOffsetX = pos.x - s.x;
+            dragOffsetY = pos.y - s.y;
+            canvas.classList.add('dragging-sticker');
+            updateStickerControls();
+            renderFinalCanvas();
+            if (e.cancelable) e.preventDefault();
+            return;
+          }
+        }
+        if (selectedStickerIdx !== -1) {
+          selectedStickerIdx = -1;
+          updateStickerControls();
+          renderFinalCanvas();
+        }
+      };
+
+      const onMove = (e) => {
+        if (!isDraggingSticker || selectedStickerIdx < 0) return;
+        const pos = getPos(e);
+        placedStickers[selectedStickerIdx].x = pos.x - dragOffsetX;
+        placedStickers[selectedStickerIdx].y = pos.y - dragOffsetY;
+        renderFinalCanvas();
+        if (e.cancelable) e.preventDefault();
+      };
+
+      const onUp = () => {
+        if (isDraggingSticker) {
+          isDraggingSticker = false;
+          canvas.classList.remove('dragging-sticker');
+        }
+      };
+
+      canvas.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+      canvas.addEventListener('touchstart', onDown, { passive: false });
+      canvas.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onUp);
+      window.addEventListener('touchcancel', onUp);
+    }
+
+    async function listCameras() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videos = devices.filter(d => d.kind === 'videoinput');
+        const sel = document.getElementById('camera-select');
+        sel.innerHTML = '';
+        videos.forEach((v, i) => {
+          const opt = document.createElement('option');
+          opt.value = v.deviceId;
+          opt.textContent = v.label || `Kamera ${i + 1}`;
+          sel.appendChild(opt);
+        });
+        sel.onchange = () => startLocalCamera(sel.value);
+      } catch (e) {}
+    }
+
+    async function startLocalCamera(deviceId = null) {
+      try {
+        if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+        const constraints = {
+          video: deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } } : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } },
+          audio: false
+        };
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        document.getElementById('preview-video').srcObject = currentStream;
+        document.getElementById('camera-badge').textContent = 'Kamera Lokal';
+        await listCameras();
+      } catch (err) {
+        showToast('Akses kamera ditolak atau tidak tersedia.', 'error');
+      }
+    }
+
+    function toggleMirror() {
+      isMirror = !isMirror;
+      document.getElementById('preview-video').classList.toggle('mirror', isMirror);
+      document.getElementById('btn-mirror').textContent = `Mirror: ${isMirror ? 'ON' : 'OFF'}`;
+    }
+
+    function openRemoteQRModal() {
+      if (!peer) {
+        const roomId = 'booth-' + Math.random().toString(36).substring(2, 8);
+        peer = new Peer(roomId);
+        peer.on('call', (call) => {
+          call.answer();
+          call.on('stream', (remoteStream) => {
+            if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+            document.getElementById('preview-video').srcObject = remoteStream;
+            document.getElementById('camera-badge').textContent = 'Kamera HP Terhubung';
+            showToast('Kamera HP berhasil terhubung!', 'success');
+            closeModal();
+          });
+        });
+      }
+      const url = `${window.location.origin}${window.location.pathname}?mode=cam&room=${peer.id || ''}`;
+      openModal('Hubungkan Kamera HP', `
+        <p class="mb-3 text-xs text-slate-300">Scan QR Code ini menggunakan kamera HP kamu (pastikan dibuka via HTTPS / GitHub Pages / Netlify).</p>
+        <div id="remote-qr-box" class="bg-white p-3 rounded-xl inline-block mx-auto mb-3 flex justify-center"></div>
+        <p class="text-[11px] break-all text-slate-400 bg-slate-900 p-2 rounded-lg">${url}</p>
+      `);
+      setTimeout(() => {
+        const box = document.getElementById('remote-qr-box');
+        if (box) { box.innerHTML = ''; new QRCode(box, { text: url, width: 180, height: 180 }); }
+      }, 150);
+    }
+
+    async function initRemoteSenderMode(roomId) {
+      document.getElementById('main-app').classList.add('hidden');
+      const ui = document.getElementById('remote-cam-ui');
+      ui.classList.remove('hidden');
+      ui.classList.add('flex');
+      const startRemoteStream = async () => {
+        if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+        currentStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: remoteFacingMode, width: { ideal: 1280 } }, audio: false });
+        document.getElementById('remote-video').srcObject = currentStream;
+      };
+      await startRemoteStream();
+      const senderPeer = new Peer();
+      senderPeer.on('open', () => {
+        remoteCall = senderPeer.call(roomId, currentStream);
+        document.getElementById('remote-status').textContent = 'Terhubung ke Layar Utama!';
+        document.getElementById('remote-status').className = 'text-xs text-emerald-400';
+      });
+      document.getElementById('remote-switch-btn').onclick = async () => {
+        remoteFacingMode = remoteFacingMode === 'environment' ? 'user' : 'environment';
+        await startRemoteStream();
+        if (remoteCall && remoteCall.peerConnection) {
+          const sender = remoteCall.peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) sender.replaceTrack(currentStream.getVideoTracks()[0]);
+        }
+      };
+    }
+
+    function getLayoutConfig() {
+      const val = document.getElementById('layout-select').value;
+      if (val === '1x3') return { cols: 1, rows: 3, total: 3 };
+      if (val === '1x4') return { cols: 1, rows: 4, total: 4 };
+      if (val === '2x2') return { cols: 2, rows: 2, total: 4 };
+      return { cols: 2, rows: 3, total: 6 };
+    }
+
+    function getPaperSize(cols, rows) {
+      const paper = document.getElementById('paper-select').value;
+      if (paper === '4r') return { w: 1200, h: 1800 };
+      if (paper === 'a6') return { w: 1240, h: 1748 };
+      if (paper === 'story') return { w: 1080, h: 1920 };
+      if (paper === 'square') return { w: 1080, h: 1080 };
+      return { w: 64 + cols * 480 + (cols - 1) * 24, h: 64 + rows * 360 + (rows - 1) * 24 + 90 };
+    }
+
+    function captureFrameDataURL() {
+      const video = document.getElementById('preview-video');
+      const filter = document.getElementById('filter-select').value;
+      const c = document.createElement('canvas');
+      const w = video.videoWidth || 640;
+      const h = video.videoHeight || 480;
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.filter = filter;
+      if (isMirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', 0.9);
+    }
+
+    async function runCountdown(seconds) {
+      const badge = document.getElementById('countdown-badge');
+      const txt = document.getElementById('countdown-text');
+      badge.classList.remove('hidden');
+      for (let i = seconds; i > 0; i--) {
+        txt.textContent = i;
+        speakCountdown(i);
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      badge.classList.add('hidden');
+    }
+
+    async function startSession() {
+      if (isSessionRunning) return;
+      isSessionRunning = true;
+      const { total } = getLayoutConfig();
+      const cd = Math.max(1, parseInt(document.getElementById('countdown-input').value) || 3);
+      capturedPhotos = [];
+      photoTransforms = [];
+      closePhotoEdit();
+      const indicator = document.getElementById('session-indicator');
+      indicator.classList.remove('hidden');
+      for (let i = 0; i < total; i++) {
+        indicator.textContent = `Foto ${i + 1} / ${total}`;
+        await runCountdown(cd);
+        triggerFlash();
+        capturedPhotos.push(captureFrameDataURL());
+        photoTransforms.push({ zoom: 1, panX: 0, panY: 0 });
+        renderRetakeStrip();
+        await renderFinalCanvas();
+        if (i < total - 1) await new Promise(r => setTimeout(r, 700));
+      }
+      indicator.classList.add('hidden');
+      isSessionRunning = false;
+      showToast('Sesi foto selesai! Ketuk foto di bawah preview untuk Zoom/Geser.', 'success');
+    }
+
+    async function retakeSingle(index) {
+      if (isSessionRunning) return;
+      isSessionRunning = true;
+      const cd = Math.max(1, parseInt(document.getElementById('countdown-input').value) || 3);
+      await runCountdown(cd);
+      triggerFlash();
+      capturedPhotos[index] = captureFrameDataURL();
+      photoTransforms[index] = { zoom: 1, panX: 0, panY: 0 };
+      isSessionRunning = false;
+      renderRetakeStrip();
+      await renderFinalCanvas();
+      showToast(`Foto ke-${index + 1} berhasil diulang`, 'success');
+    }
+
+    function resetPhotos() {
+      capturedPhotos = [];
+      photoTransforms = [];
+      placedStickers = [];
+      selectedStickerIdx = -1;
+      closePhotoEdit();
+      updateStickerControls();
+      renderRetakeStrip();
+      renderFinalCanvas();
+    }
+
+    function renderRetakeStrip() {
+      const box = document.getElementById('retake-strip');
+      box.innerHTML = '';
+      document.getElementById('photo-count-badge').textContent = `${capturedPhotos.length} foto diambil`;
+      capturedPhotos.forEach((src, i) => {
+        const isActive = selectedPhotoIdx === i;
+        const div = document.createElement('div');
+        div.className = `relative shrink-0 w-16 h-12 rounded-lg overflow-hidden border-2 cursor-pointer transition ${isActive ? 'border-pink-500 scale-105' : 'border-slate-700'}`;
+        div.onclick = () => openPhotoEdit(i);
+        div.innerHTML = `<img src="${src}" class="w-full h-full object-cover" /><div class="absolute inset-0 bg-black/50 flex items-center justify-center text-[10px] font-bold text-white">${isActive ? 'Aktif' : 'Edit'}</div>`;
+        box.appendChild(div);
+      });
+    }
+
+    function drawRoundedRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(x, y, w, h, radius);
+      } else {
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+    }
+
+    function loadImg(src) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    async function renderFinalCanvas(includeSelectionOutline = true) {
+      const { cols, rows, total } = getLayoutConfig();
+      const size = getPaperSize(cols, rows);
+      const canvas = document.getElementById('final-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = size.w;
+      canvas.height = size.h;
+
+      const padSide = parseInt(document.getElementById('pad-side')?.value ?? 32);
+      const padTop = parseInt(document.getElementById('pad-top')?.value ?? 32);
+      const padBottom = parseInt(document.getElementById('pad-bottom')?.value ?? 180);
+      const gap = parseInt(document.getElementById('photo-gap')?.value ?? 24);
+
+      const cellW = (size.w - padSide * 2 - (cols - 1) * gap) / cols;
+      const cellH = (size.h - padTop - padBottom - (rows - 1) * gap) / rows;
+
+      ctx.fillStyle = selectedTemplate.type === 'color' ? selectedTemplate.value : '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < total; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = padSide + col * (cellW + gap);
+        const y = padTop + row * (cellH + gap);
+
+        ctx.save();
+        drawRoundedRectPath(ctx, x, y, cellW, cellH, photoCornerRadius);
+        ctx.clip();
+
+        if (capturedPhotos[i]) {
+          const img = await loadImg(capturedPhotos[i]);
+          if (img) {
+            const t = photoTransforms[i] || { zoom: 1, panX: 0, panY: 0 };
+            const scale = Math.max(cellW / img.width, cellH / img.height) * t.zoom;
+            const drawW = img.width * scale;
+            const drawH = img.height * scale;
+            const drawX = x + (cellW - drawW) / 2 + t.panX;
+            const drawY = y + (cellH - drawH) / 2 + t.panY;
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+          }
+        } else {
+          ctx.fillStyle = 'rgba(148,163,184,0.18)';
+          ctx.fillRect(x, y, cellW, cellH);
+          ctx.fillStyle = 'rgba(148,163,184,0.6)';
+          ctx.font = 'bold 28px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`Foto ${i + 1}`, x + cellW / 2, y + cellH / 2 + 10);
+        }
+        ctx.restore();
+      }
+
+      if (selectedTemplate.type === 'png') {
+        const overlay = await loadImg(selectedTemplate.value);
+        if (overlay) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
+      }
+
+      const showDate = document.getElementById('show-date').checked;
+      const customText = document.getElementById('footer-text').value.trim();
+      const dateStr = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      const textToDraw = [customText, showDate ? dateStr : ''].filter(Boolean).join(' • ');
+      if (textToDraw) {
+        ctx.fillStyle = selectedTemplate.textColor || '#ffffff';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(textToDraw, canvas.width / 2, canvas.height - 36);
+      }
+
+      for (let i = 0; i < placedStickers.length; i++) {
+        const s = placedStickers[i];
+        const rad = ((s.rotation || 0) * Math.PI) / 180;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(rad);
+        ctx.scale(s.flipX ? -1 : 1, 1);
+
+        if (s.type === 'emoji') {
+          ctx.font = `${s.size}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(s.value, 0, 0);
+        } else {
+          const img = await loadImg(s.value);
+          if (img) ctx.drawImage(img, -s.size / 2, -s.size / 2, s.size, s.size);
+        }
+
+        if (includeSelectionOutline && i === selectedStickerIdx) {
+          ctx.strokeStyle = '#ec4899';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(-s.size / 2 - 4, -s.size / 2 - 4, s.size + 8, s.size + 8);
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+    }
+
+    async function downloadResult() {
+      if (capturedPhotos.length === 0) return showToast('Ambil foto terlebih dahulu!', 'error');
+      await renderFinalCanvas(false);
+      const canvas = document.getElementById('final-canvas');
+      const a = document.createElement('a');
+      a.download = `photobooth-${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+      await renderFinalCanvas(true);
+      showToast('Foto berhasil diunduh!', 'success');
+    }
+
+    function openCloudSettings() {
+      const cloudName = localStorage.getItem('booth_cloud_name') || '';
+      const preset = localStorage.getItem('booth_upload_preset') || '';
+      openModal('Pengaturan Cloud QR Hasil', `
+        <p class="text-xs text-slate-300 mb-3">Masukkan akun <b>Cloudinary</b> gratis kamu. Gambar otomatis dikompresi (maks 1200px WebP/JPEG) sebelum upload agar sangat hemat kuota.</p>
+        <div class="flex flex-col gap-3">
+          <div>
+            <label class="text-[11px] text-slate-400">Cloud Name</label>
+            <input id="cfg-cloud-name" type="text" value="${cloudName}" placeholder="contoh: dxyz123" class="w-full mt-1 bg-slate-900 rounded-lg px-3 py-2 border border-slate-700 text-xs outline-none" />
+          </div>
+          <div>
+            <label class="text-[11px] text-slate-400">Unsigned Upload Preset</label>
+            <input id="cfg-upload-preset" type="text" value="${preset}" placeholder="contoh: photobooth_unsigned" class="w-full mt-1 bg-slate-900 rounded-lg px-3 py-2 border border-slate-700 text-xs outline-none" />
+          </div>
+          <button onclick="saveCloudSettings()" class="mt-2 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 font-bold text-xs text-white">Simpan Pengaturan</button>
+        </div>
+      `);
+    }
+
+    function saveCloudSettings() {
+      localStorage.setItem('booth_cloud_name', document.getElementById('cfg-cloud-name').value.trim());
+      localStorage.setItem('booth_upload_preset', document.getElementById('cfg-upload-preset').value.trim());
+      closeModal();
+      showToast('Konfigurasi Cloudinary disimpan!', 'success');
+    }
+
+    async function getOptimizedUploadDataURL() {
+      await renderFinalCanvas(false);
+      const srcCanvas = document.getElementById('final-canvas');
+      const maxDim = 1200;
+      let targetW = srcCanvas.width;
+      let targetH = srcCanvas.height;
+      if (targetW > maxDim || targetH > maxDim) {
+        const scale = maxDim / Math.max(targetW, targetH);
+        targetW = Math.round(targetW * scale);
+        targetH = Math.round(targetH * scale);
+      }
+      const off = document.createElement('canvas');
+      off.width = targetW;
+      off.height = targetH;
+      const ctx = off.getContext('2d');
+      ctx.drawImage(srcCanvas, 0, 0, targetW, targetH);
+      await renderFinalCanvas(true);
+      const webp = off.toDataURL('image/webp', 0.82);
+      if (webp.startsWith('data:image/webp')) return webp;
+      return off.toDataURL('image/jpeg', 0.82);
+    }
+
+    async function generateResultQR() {
+      if (capturedPhotos.length === 0) return showToast('Ambil foto terlebih dahulu!', 'error');
+      const cloudName = localStorage.getItem('booth_cloud_name');
+      const preset = localStorage.getItem('booth_upload_preset');
+      if (!cloudName || !preset) {
+        openCloudSettings();
+        return showToast('Isi pengaturan Cloudinary untuk QR Code publik.', 'info');
+      }
+      openModal('Mengoptimasi & Upload...', '<p class="text-center text-xs py-6">Mengompresi gambar dan mengunggah ke cloud...</p>');
+      try {
+        const optimizedDataUrl = await getOptimizedUploadDataURL();
+        const formData = new FormData();
+        formData.append('file', optimizedDataUrl);
+        formData.append('upload_preset', preset);
+        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: 'POST', body: formData });
+        const json = await res.json();
+        if (!json.secure_url) throw new Error('Upload gagal');
+        const kb = Math.round((json.bytes || 0) / 1024);
+        openModal('Scan untuk Download Foto', `
+          <div id="result-qr-box" class="bg-white p-3 rounded-xl inline-block mx-auto mb-3 flex justify-center"></div>
+          <p class="text-[11px] text-center text-emerald-400 font-semibold mb-1">Terkompresi hemat: ${kb} KB</p>
+          <p class="text-[11px] text-center break-all text-slate-400 mb-3">${json.secure_url}</p>
+          <a href="${json.secure_url}" target="_blank" class="block text-center py-2.5 rounded-xl bg-emerald-600 font-bold text-xs text-white">Buka Link Foto</a>
+        `);
+        setTimeout(() => {
+          const box = document.getElementById('result-qr-box');
+          new QRCode(box, { text: json.secure_url, width: 200, height: 200 });
+        }, 120);
+      } catch (e) {
+        openModal('Gagal Upload', '<p class="text-xs text-rose-400">Periksa kembali Cloud Name dan Unsigned Upload Preset kamu.</p>');
+      }
+    }
+
+    (async function init() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'cam' && params.get('room')) {
+        await initRemoteSenderMode(params.get('room'));
+        return;
+      }
+      await initDB();
+      loadSavedAssets();
+      renderTemplateBank();
+      renderStickerBank();
+      setupCanvasDrag();
+      await startLocalCamera();
+      await renderFinalCanvas();
+      document.getElementById('layout-select').onchange = () => renderFinalCanvas();
+      document.getElementById('paper-select').onchange = () => renderFinalCanvas();
+      document.getElementById('filter-select').onchange = (e) => {
+        document.getElementById('preview-video').style.filter = e.target.value;
+      };
+    })();
+  </script>
+</body>
+</html>
